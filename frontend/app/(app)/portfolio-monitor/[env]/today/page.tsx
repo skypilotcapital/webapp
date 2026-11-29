@@ -56,13 +56,17 @@ const EDGE = '1px solid var(--border)';
 
 function phaseNote(d: TodayData): string {
   const h = d.headline;
+  // Half days (July 3, the day after Thanksgiving, Christmas Eve) close at 1 p.m. New York time.
+  const early = d.early_close ? 'Early close today: the market shuts at 1:00 p.m. New York time. ' : '';
   switch (d.phase) {
     case 'open':
-      return `Market open. Numbers are the broker's marks at the latest poll, ${clock(h.as_of)} — `
+      return `${early}Market open. Numbers are the broker's marks at the latest poll, ${clock(h.as_of)} — `
         + 'paper account marks are delayed 15–20 minutes and re-marked every few minutes. '
         + 'The page refreshes every minute; the account is read every 15 minutes.';
     case 'closed_preliminary':
-      return `Market closed. This is the last poll of the day (${clock(h.as_of)}), at broker marks. `
+      return (d.early_close
+        ? `Market closed at 1:00 p.m. New York time (early close). Prices stopped moving then; this is the latest poll (${clock(h.as_of)}), at broker marks. `
+        : `Market closed. This is the last poll of the day (${clock(h.as_of)}), at broker marks. `)
         + 'The official day replaces it when the daily book is built, about 02:00 UTC.';
     case 'closed_official':
       return `Official day from the daily book (our closing prices), built ${clock(h.built_at)}. `

@@ -10,6 +10,9 @@ Why the Today page needs it: on the Friday after Thanksgiving the poll's base is
 book, and Thursday is a weekday with no index level. Without a calendar the page cannot tell a
 holiday from a session whose data is late, so it withheld every S&P comparison (2026-11-27).
 
+It also knows the three scheduled 1 p.m. early closes (`session_close`), so the page says the
+market is closed 15 minutes after a half day ends rather than at 4:15 p.m.
+
 Unscheduled closures (national days of mourning, 9/11, Sandy) are not derivable from any rule;
 on such a day the page still withholds the comparison, which is the safe direction.
 """
@@ -83,3 +86,27 @@ def _holidays(year: int) -> frozenset:
 def is_trading_day(d: D) -> bool:
     """True on a scheduled NYSE session: a weekday that is not a scheduled holiday."""
     return d.weekday() < 5 and d not in _holidays(d.year)
+
+
+REGULAR_CLOSE = dt.time(16, 0)
+EARLY_CLOSE = dt.time(13, 0)
+
+
+def is_early_close(d: D) -> bool:
+    """NYSE closes at 1 p.m. ET on three scheduled days, when each is itself a session:
+      - July 3 (when July 4 falls on a Saturday, July 3 is the holiday instead and nothing closes
+        early; when July 4 is a Sunday or Monday, July 3 is a weekend day);
+      - the day after Thanksgiving;
+      - Christmas Eve (when Christmas is a Saturday, Dec 24 is the holiday instead).
+    Every case reduces to "the date is a session". Checked against NYSE's published calendars for
+    2017-2027. NOT in the data repo module: no daily table records a close time, so there is
+    nothing there to cross-check it against. The page only ever asks about today."""
+    if not is_trading_day(d):
+        return False
+    return d in (D(d.year, 7, 3), _nth_weekday(d.year, 11, 3, 4) + dt.timedelta(days=1),
+                 D(d.year, 12, 24))
+
+
+def session_close(d: D) -> dt.time:
+    """The scheduled close in New York time (meaningful on a session day only)."""
+    return EARLY_CLOSE if is_early_close(d) else REGULAR_CLOSE

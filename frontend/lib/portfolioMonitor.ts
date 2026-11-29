@@ -238,6 +238,9 @@ export interface TodayData {
   phase: TodayPhase | null;
   note?: string;
   now: string;
+  /** Scheduled close in New York time ("16:00", or "13:00" on a half day) for `date`. */
+  session_close?: string | null;
+  early_close?: boolean;
   date: string | null;
   headline: {
     source: 'poll' | 'official';

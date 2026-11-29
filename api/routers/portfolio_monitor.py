@@ -47,7 +47,7 @@ from sqlalchemy import text
 
 from api.db import get_db
 from api.routers import paper as _paper
-from api.trading_calendar import is_trading_day
+from api.trading_calendar import is_early_close, is_trading_day, session_close
 
 router = APIRouter(prefix="/api/v1/portfolio-monitor", tags=["portfolio-monitor"])
 
@@ -482,7 +482,16 @@ def exposures(env: str, date: str | None = None, strategy: str | None = None):
 #                         official day
 # The 22:15 UTC snapshot is never a headline (today_page.md D4).
 
-_SESSION_LAST = dt.time(16, 15)
+# The page calls the day closed one poll after the close (the poll after a 4 p.m. close is the
+# 16:15 fire). On a 1 p.m. early close that is 13:15 — until 2026-11-28 the page waited for 16:15
+# on a half day too, and said "market open" for three hours after prices stopped.
+_AFTER_CLOSE = dt.timedelta(minutes=15)
+
+
+def _session_last(d: dt.date) -> dt.time:
+    return (dt.datetime.combine(d, session_close(d)) + _AFTER_CLOSE).time()
+
+
 _TOP = 5
 
 
@@ -645,7 +654,7 @@ def _today(env: str, strategy: str | None) -> dict:
         if latest_book == d_ny:
             phase, day = "closed_official", d_ny
         elif n_polls_today:
-            phase = "closed_preliminary" if ny.time() > _SESSION_LAST else "open"
+            phase = "closed_preliminary" if ny.time() > _session_last(d_ny) else "open"
             day = d_ny
         else:
             phase, day = "preopen", latest_book
@@ -761,7 +770,9 @@ def _today(env: str, strategy: str | None) -> dict:
     return {"env": env, "strategy": strat, "phase": phase, "now": now.isoformat(),
             "date": day.isoformat() if day else None, "headline": headline, "series": series,
             "mandates": mandates, "movers": movers, "exposure": exposure, "relative": relative,
-            "trade_day": n_orders > 0, "status": status}
+            "trade_day": n_orders > 0, "status": status,
+            "session_close": (session_close(day).strftime("%H:%M") if day else None),
+            "early_close": bool(day and is_early_close(day))}
 
 
 # ------------------------------------------------------------------------- today: names ----
