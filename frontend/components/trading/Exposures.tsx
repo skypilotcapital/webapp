@@ -228,6 +228,21 @@ export function ExposuresSection({ env, id }: { env: string; id: number }) {
           · and what moved vs the last frozen book
         </span>
       </h2>
+      {/* WHICH BOOK, SAID ONCE AT THE TOP ([10-S3LB]). Until 2026-12 this panel showed the
+          research book's exposures beside a frozen book that held different names. It now shows the
+          frozen book's own; the one case where it cannot (a rebalance older than the per-mandate
+          rows) is labelled in amber rather than left to be assumed. */}
+      {d.book === 'frozen' ? (
+        <div className="mt-0.5 text-[10px] text-[var(--tx-dim)]">
+          Measured on the <b>frozen book</b> of this rebalance — the positions being approved
+          {d.book_label ? <> (<span className="tabular-nums">{d.book_label}</span>)</> : null}.
+        </div>
+      ) : d.book === 'research' ? (
+        <div className="mt-0.5 text-[10px] text-[var(--amber)]">
+          Measured on the <b>research (simulated) books</b>, not the frozen book: this rebalance
+          was frozen before per-engine positions were recorded.
+        </div>
+      ) : null}
       <ProposedVsLast d={diff}
         core={diff ? <ExposureDiffSleeve d={diff} sleeve="core" /> : null}
         sleeve={diff ? <ExposureDiffSleeve d={diff} sleeve="sleeve" /> : null}
@@ -240,7 +255,7 @@ export function ExposuresSection({ env, id }: { env: string; id: number }) {
         const gross = (leg: 'long' | 'short') => legs.find((l) => l.leg === leg);
         const gl = gross('long'); const gs = gross('short');
         return (
-          <div key={s.label} className="mt-3">
+          <div key={s.sleeve} className="mt-3">
             <div className="flex items-baseline gap-3 flex-wrap">
               <span className="text-[12px] font-semibold">{SLEEVE_NAME[s.sleeve] ?? s.sleeve}</span>
               {/* THE SCALE THE LEGS WERE DIVIDED BY. Each leg is normalised to its own gross so it
@@ -261,13 +276,16 @@ export function ExposuresSection({ env, id }: { env: string; id: number }) {
               {s.as_of ? (
                 <span className={`text-[10px] ${s.is_current
                   ? 'text-[var(--tx-dim)]' : 'text-[var(--amber)]'}`}>
-                  as of {String(s.as_of)}
-                  {!s.is_current && ` — NOT the ${d.signal_date} book; attribution has not been `
-                    + 'computed for this month yet'}
+                  {s.book === 'frozen' ? 'risk model as of ' : 'as of '}{String(s.as_of)}
+                  {!s.is_current && (s.book === 'frozen'
+                    ? ` — an EARLIER month-end than ${d.signal_date}; this month's risk model `
+                      + 'was not available when the book was measured'
+                    : ` — NOT the ${d.signal_date} book; attribution has not been `
+                      + 'computed for this month yet')}
                 </span>
               ) : (
                 <span className="text-[10px] text-[var(--amber)]">
-                  no attribution computed for this book yet
+                  {s.note ?? 'no attribution computed for this book yet'}
                 </span>
               )}
             </div>

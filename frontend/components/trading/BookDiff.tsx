@@ -336,7 +336,10 @@ export function ExposureDiffSleeve({ d, sleeve }: { d: BookDiff; sleeve: 'core' 
         <ModelChanged d={d} sleeve={sleeve} />
         {e ? (
           <span className="text-[10px] font-normal text-[var(--tx-dim)] tabular-nums">
-            predicted {isLS ? 'vol' : 'TE'} {pct(e.pred_vol_prev, 2)} → {pct(e.pred_vol_now, 2)}
+            {/* Predicted risk exists only for the research books. For the frozen books
+                ([10-S3LB]) it is not computed, and a pair of dashes would read as a zero. */}
+            {e.book === 'frozen' ? 'both books as frozen'
+              : <>predicted {isLS ? 'vol' : 'TE'} {pct(e.pred_vol_prev, 2)} → {pct(e.pred_vol_now, 2)}</>}
             {e.specific_share_now != null && e.specific_share_prev != null &&
               ` · specific ${pct(e.specific_share_prev, 0)} → ${pct(e.specific_share_now, 0)}`}
             {!(e.now_is_current && e.prev_is_current) && (

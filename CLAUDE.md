@@ -365,3 +365,22 @@ First item of the Portfolio group; also a tab beside Holdings/Exposures (`Monito
   page shows "Not a one-day view". Each core row also carries a grey **own-return** line (P&L ÷ money in
   the names, ours vs the index's) — these do not add up; the % of NAV columns do. today_page.md §4.6.
 
+
+## Rebalance review — the Exposures panel reads the FROZEN book ([10-S3LB], 2026-12-08)
+
+`/trading/paper/rebalance/{id}` → `ExposuresSection` → `GET /api/v1/trading/{env}/rebalances/{id}/exposures`.
+
+- For every rebalance frozen with core and sleeve rows (13 and later) the panel shows the exposures of
+  **the frozen target itself**, read from `trading.rebalance_exposures` + `trading.rebalance_exposure_factors`
+  (written by the trading repo's `jobs.rebalance_exposures`, called at the freeze; `--backfill` for past
+  ones). Payload carries `book: "frozen"`, `book_label`, `track`; the page prints which book it measured.
+- **It never falls back to the research book.** Rows missing → each sleeve returns a "not computed" note
+  and no factors. Only rebalances 1–12 (composite rows only) still read `portfolio.attribution`, and say
+  `book: "research"` in amber.
+- The "what changes" column (`/diff`) takes BOTH sides from the frozen rows when either side is a
+  ledger-era book (`exposures.book = "frozen"`); predicted TE and specific share are then null, because
+  the stored rows hold exposures, not variance.
+- NOT changed: the per-sleeve gross-exposure chain (`/gross-exposure`) and the diff's risk chain still
+  read the research component labels (`portfolio.risk_diagnostics`).
+- Known local-only noise: `run-requests` 500s under the Windows pg8000 dev driver
+  (`:r IS NULL OR rebalance_id = :r`); production (psycopg2) is unaffected.

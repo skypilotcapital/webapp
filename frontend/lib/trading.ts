@@ -328,8 +328,18 @@ export interface ExposureLeg {
 
 export interface Exposures {
   signal_date: string;
+  /** WHICH BOOK the panel describes ([10-S3LB]). `frozen` = the rows in trading.target_positions,
+   *  the book being approved. `research` = the simulated books under the stamp's component labels,
+   *  served only for a rebalance frozen before per-mandate rows existed. The two hold different
+   *  names and read differently, so the panel must say which one it is showing. */
+  book?: 'frozen' | 'research';
+  book_label?: string | null;
+  track?: string | null;
   sleeves: {
     sleeve: string; label: string;
+    book?: 'frozen' | 'research';
+    /** Share of the mandate's gross the risk model prices (frozen book only). */
+    coverage_weight?: number | null;
     /** The date the exposures were computed for. May LAG the signal date — attribution is a local
      *  job — so `is_current` is computed rather than assumed, and the UI says which book it is
      *  describing. */
@@ -441,6 +451,9 @@ export interface BookDiff {
     risk?: { now: DiffRisk | null; prev: DiffRisk | null;
              now_is_current: boolean; prev_is_current: boolean };
     exposures?: {
+      /** `frozen` = both columns are the books as frozen (no predicted risk); `research` = the
+       *  simulated books (legacy rebalances only). */
+      book?: 'frozen' | 'research';
       now_as_of: string; prev_as_of: string; now_is_current: boolean; prev_is_current: boolean;
       factor_sets_match?: boolean; only_now?: string[]; only_prev?: string[];
       factors: DiffFactor[];

@@ -401,9 +401,90 @@ def rebalance_plan_csv(env: str, rebalance_id: int,
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
+def _kind_of(factor: str) -> str:
+    return "sector" if factor.startswith("sec_") else "market" if factor == "market" else "style"
+
+
+def _frozen_exposures(conn, rebalance_id: int) -> dict | None:
+    """Exposures of the FROZEN book of one rebalance, per mandate ([10-S3LB]).
+
+    Reads `trading.rebalance_exposures` / `_factors`, written by the trading repo's
+    `jobs.rebalance_exposures` right after a freeze: `trading.target_positions` of this rebalance
+    measured on the month-end risk model and benchmark of its signal date.
+
+    Returns {mandate: {"b_asof", "net": {factor: x}, "legs": [...]}} or None when nothing is stored
+    for this rebalance (or the table does not exist yet). The caller decides what absence means —
+    this function never reaches for another book.
+    """
+    if conn.execute(text("SELECT to_regclass('trading.rebalance_exposures')")).scalar() is None:
+        return None
+    hdrs = conn.execute(text("""
+        SELECT mandate, leg, b_asof, gross, n_names, n_covered, coverage_weight
+        FROM trading.rebalance_exposures WHERE rebalance_id = :r"""),
+        {"r": rebalance_id}).mappings().all()
+    if not hdrs:
+        return None
+    facs = conn.execute(text("""
+        SELECT mandate, leg, factor, kind, exposure
+        FROM trading.rebalance_exposure_factors WHERE rebalance_id = :r"""),
+        {"r": rebalance_id}).mappings().all()
+    out: dict = {}
+    for h in hdrs:
+        m = out.setdefault(h["mandate"], {"b_asof": None, "net": {}, "legs": [], "_leg": {}})
+        m["_leg"][h["leg"]] = h
+        if h["leg"] == "net":
+            m["b_asof"] = h["b_asof"]
+            m["coverage_weight"] = (float(h["coverage_weight"])
+                                    if h["coverage_weight"] is not None else None)
+            m["n_names"], m["n_covered"] = h["n_names"], h["n_covered"]
+    for f in facs:
+        m = out.get(f["mandate"])
+        if m is None or f["exposure"] is None:
+            continue
+        if f["leg"] == "net":
+            m["net"][f["factor"]] = float(f["exposure"])
+        else:
+            lh = m["_leg"].get(f["leg"])
+            m["legs"].append({"leg": f["leg"], "factor": f["factor"], "kind": f["kind"],
+                              "active_exposure": float(f["exposure"]),
+                              "leg_gross": float(lh["gross"]) if lh and lh["gross"] is not None
+                              else None,
+                              "n_names": lh["n_names"] if lh else None})
+    for m in out.values():
+        m.pop("_leg", None)
+        m["legs"].sort(key=lambda r: (r["leg"], -abs(r["active_exposure"])))
+    return out
+
+
+def _has_mandate_rows(conn, rebalance_id: int) -> bool:
+    return bool(conn.execute(text(
+        "SELECT 1 FROM trading.target_positions WHERE rebalance_id = :r "
+        "AND mandate IN ('core', 'sleeve') LIMIT 1"), {"r": rebalance_id}).scalar())
+
+
+FROZEN_NOT_COMPUTED = ("exposures of the frozen book have not been computed for this rebalance — "
+                       "nothing is shown in their place")
+
+
 @router.get("/{env}/rebalances/{rebalance_id}/exposures")
 def rebalance_exposures(env: str, rebalance_id: int):
     """§3.9 — what the frozen book is BETTING ON, per sleeve, before you approve it.
+
+    ⚠️ WHICH BOOK ([10-S3LB], 2026-12-08). The book on this page is the FROZEN one — the rows in
+    `trading.target_positions`, built from what the account actually holds. Until this fix the
+    panel read `portfolio.attribution` under the stamp's `component_labels`, which are the RESEARCH
+    (`*_full`) books: different names, different numbers (rebalance 34, core consumer defensive:
+    +2.46% research, +3.00% frozen — the approver was shown the wrong one). Now:
+
+      * the frozen book's own exposures (`trading.rebalance_exposures`) are served when stored;
+      * a rebalance with per-mandate rows but nothing stored says "not computed" — it NEVER falls
+        back to the research book, because a plausible number for a different book is worse than
+        none;
+      * only a rebalance frozen before the sleeve ledger (composite rows only, all cancelled) still
+        reads the research labels, and the payload says so (`book: "research"`).
+
+    The frozen book carries exposures only — no `risk_var_contrib` / `specific_risk_var`, which need
+    the factor covariance and are not computed for it.
 
     The pre-trade checks ask whether the book is SOUND (can we price it, borrow it, afford the
     margin). This asks what it is EXPOSED to — the class of error no per-name check can see,
@@ -433,7 +514,33 @@ def rebalance_exposures(env: str, rebalance_id: int):
         if hdr is None:
             raise HTTPException(status_code=404, detail="no such rebalance")
         sig = hdr["signal_date"]
-        labels = ((hdr["source"] or {}).get("component_labels") or [])
+        src = hdr["source"] or {}
+        labels = (src.get("component_labels") or [])
+        book_label = src.get("book_label") or src.get("label")
+
+        frozen = _frozen_exposures(conn, rebalance_id)
+        if frozen is not None or _has_mandate_rows(conn, rebalance_id):
+            sleeves = []
+            for tag in ("core", "sleeve"):
+                m = (frozen or {}).get(tag)
+                if m is None or not m["net"]:
+                    sleeves.append({"sleeve": tag, "label": book_label, "book": "frozen",
+                                    "as_of": None, "is_current": False, "factors": [],
+                                    "note": FROZEN_NOT_COMPUTED})
+                    continue
+                sleeves.append({
+                    "sleeve": tag, "label": book_label, "book": "frozen",
+                    "as_of": m["b_asof"], "is_current": m["b_asof"] == sig,
+                    "specific_risk_var": None,
+                    "coverage_weight": m.get("coverage_weight"),
+                    "factors": sorted([{"factor": f, "kind": _kind_of(f), "active_exposure": x,
+                                        "risk_var_contrib": None} for f, x in m["net"].items()],
+                                      key=lambda r: -abs(r["active_exposure"])),
+                    "legs": m["legs"],
+                })
+            return {"env": env, "rebalance_id": rebalance_id, "signal_date": sig,
+                    "book": "frozen", "book_label": book_label, "track": src.get("track"),
+                    "sleeves": sleeves}
 
         sleeves = []
         for lbl in labels:
@@ -442,7 +549,8 @@ def rebalance_exposures(env: str, rebalance_id: int):
                 "SELECT max(date) FROM portfolio.attribution "
                 "WHERE model_label = :l AND date <= :d"), {"l": lbl, "d": sig}).scalar()
             if asof is None:
-                sleeves.append({"sleeve": tag, "label": lbl, "as_of": None, "is_current": False,
+                sleeves.append({"sleeve": tag, "label": lbl, "book": "research",
+                                "as_of": None, "is_current": False,
                                 "factors": [], "note": "no attribution computed for this book yet"})
                 continue
             rows = conn.execute(text("""
@@ -476,7 +584,8 @@ def rebalance_exposures(env: str, rebalance_id: int):
                 {"l": lbl, "d": asof}).mappings().all()
 
             sleeves.append({
-                "sleeve": tag, "label": lbl, "as_of": asof, "is_current": asof == sig,
+                "sleeve": tag, "label": lbl, "book": "research",
+                "as_of": asof, "is_current": asof == sig,
                 "specific_risk_var": spec,
                 # Sectors and styles answer different questions and a PM reads them separately —
                 # "am I accidentally long energy" is not "am I accidentally long size".
@@ -492,7 +601,11 @@ def rebalance_exposures(env: str, rebalance_id: int):
                           "leg_gross": r["leg_gross"], "n_names": r["n_names"]}
                          for r in legs],
             })
-    return {"env": env, "rebalance_id": rebalance_id, "signal_date": sig, "sleeves": sleeves}
+    # Reached only by a rebalance with no per-mandate rows (frozen before the sleeve ledger): the
+    # research books are all there is, and the payload says that is what they are.
+    return {"env": env, "rebalance_id": rebalance_id, "signal_date": sig,
+            "book": "research", "book_label": book_label, "track": src.get("track"),
+            "sleeves": sleeves}
 
 
 @router.get("/{env}/rebalances/{rebalance_id}/gross-exposure")
@@ -808,6 +921,11 @@ def rebalance_diff(env: str, rebalance_id: int):
                    if r["factor"] in ("total", "specific") and r["risk_var_contrib"] is not None}
             return asof, fx, var
 
+        frozen_now = _frozen_exposures(conn, rebalance_id)
+        frozen_prev = _frozen_exposures(conn, prev["rebalance_id"])
+        ledger_now = frozen_now is not None or _has_mandate_rows(conn, rebalance_id)
+        ledger_prev = frozen_prev is not None or _has_mandate_rows(conn, prev["rebalance_id"])
+
         sleeves = []
         for lbl in labels:
             tag = role(lbl)
@@ -820,15 +938,35 @@ def rebalance_diff(env: str, rebalance_id: int):
                 out["risk"] = {"now": dn, "prev": dp,
                                "now_is_current": bool(dn and dn["date"] == sig),
                                "prev_is_current": bool(dp and dp["date"] == psig)}
-                an, fn, vn = expo(lbl, sig)
-                ap_, fp, vp = expo(plbl, psig)
+                # ⚠️ EACH SIDE IS THE BOOK THAT WAS FROZEN ([10-S3LB]). A rebalance with per-mandate
+                # rows is read from its own frozen exposures, never from the research label the
+                # stamp records. If either side's frozen exposures are missing the delta is
+                # withheld and says so: a frozen book against a research book is a difference of
+                # two different things, and it would be drawn as a move.
+                if ledger_now or ledger_prev:
+                    fz_n = (frozen_now or {}).get(tag)
+                    fz_p = (frozen_prev or {}).get(tag)
+                    an, fn, vn = ((fz_n["b_asof"], fz_n["net"], {}) if fz_n and fz_n["net"]
+                                  else (None, None, None))
+                    ap_, fp, vp = ((fz_p["b_asof"], fz_p["net"], {}) if fz_p and fz_p["net"]
+                                   else (None, None, None))
+                    expo_book = "frozen"
+                else:
+                    an, fn, vn = expo(lbl, sig)
+                    ap_, fp, vp = expo(plbl, psig)
+                    expo_book = "research"
                 if fn is None or fp is None:
                     out["exposures"] = None
-                    out["exposures_note"] = ("exposures not computed for "
-                                             + ("this" if fn is None else "last month's") + " book")
+                    which = "this" if fn is None else "last month's"
+                    out["exposures_note"] = (
+                        f"the frozen book's exposures have not been computed for {which} rebalance"
+                        if expo_book == "frozen" else f"exposures not computed for {which} book")
                 else:
                     facs = sorted(set(fn) | set(fp))
                     out["exposures"] = {
+                        # Which books the two columns describe. `frozen` = the books as frozen and
+                        # traded; predicted risk is not computed for those, so it comes back null.
+                        "book": expo_book,
                         "now_as_of": an, "prev_as_of": ap_,
                         "now_is_current": an == sig, "prev_is_current": ap_ == psig,
                         # Two labels can sit on different risk models. A factor present on one
