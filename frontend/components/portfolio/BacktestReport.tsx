@@ -965,7 +965,7 @@ export function BacktestReport({ label, backHref = '/research/portfolios', backL
         <span className="pill pill-cyan">{uni === 'sp500' ? 'S&P 500' : 'Russell 2500'}</span>
         <span className="pill pill-cyan">{isLS ? 'Long-short' : 'Long-only'}</span>
         <span className="pill pill-ok">{pct(m.opt_pct, 0)} optimal</span>
-        <span className="pill pill-warn">{periodLabel}{liveTo ? ` · live to ${liveTo}` : ''}</span>
+        <span className="pill pill-warn">{periodLabel}{liveTo ? ` · simulated to ${liveTo}` : ''}</span>
         <span className="pill pill-cyan">Net of realistic cost · ${costAum}M</span>
         <span className="mono text-[11px] muted">{cons}</span>
         <span className="ml-auto text-[11px] muted">Drill ▸ <Link href={modelsHref} className="teal font-semibold">{m.signal_model_id} (P02)</Link> ▸ <Link href={factorsHref} className="teal font-semibold">Factors (P01)</Link></span>

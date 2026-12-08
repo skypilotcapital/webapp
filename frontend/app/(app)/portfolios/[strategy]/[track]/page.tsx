@@ -68,7 +68,7 @@ function ModeledTrack({ product, slug }: { product: ProductDef; slug: string }) 
         backHref="/portfolios"
         backLabel="← All portfolios"
         periodLabel={product.track === 'production'
-          ? 'Full track 2005–2026 · modeled paper · the modeled twin of the book traded in IBKR paper'
+          ? 'Full track 2005–2026 · simulated (research book) · the strategy traded in IBKR paper, not the account’s record'
           : product.track === 'candidate'
           ? 'Full track 2005–2026 · production candidate (config-locked and tracked, not held)'
           : 'Full track 2005–2026 · research (OOS descriptive)'}

@@ -271,8 +271,7 @@ function StatusBand({ bk, nav, fid, slug, name }: {
             : { background: 'rgba(185,28,28,0.12)', color: 'var(--neg)' }}>
           {b.tied_out ? '✓ tied to broker' : '✗ NOT tied out'}
         </span>
-        {/* WHICH KIND broke, beside the badge ([10-PXCAL]). On the current price threshold the
-            badge reads red most days on thin-name marks alone; the composition is what says
+        {/* WHICH KIND broke, beside the badge ([10-PXCAL]). The composition is what says
             whether cash and positions are fine. Zeros shown on purpose. */}
         {b.tied_out === false && b.unresolved_breaks ? (
           <span className="text-[10px] font-mono" style={{ color: 'var(--tx-mut)' }}>
@@ -1171,7 +1170,7 @@ function Recon({ rc }: { rc?: PaperRecon }) {
         ))}
       </div>
       <div className="text-[10px] mb-2" style={{ color: 'var(--tx-dim)' }}>
-        green = tied out · amber = price breaks only (thin-name marks, expected noise) · red = a cash,
+        green = tied out · amber = other breaks only (price, NAV, attribution) · red = a cash,
         position or fill break. Count = unresolved breaks that day.
       </div>
       {rows.length ? (

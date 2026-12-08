@@ -109,7 +109,9 @@ All under `/api/v1/research/`:
 - `portfolio/backtests?universe=&strategy=&variant=&model=` — filterable registry (meta + summary).
   **Defaults to the v2 risk model only** (risk_model_v2 adoption); the spent-holdout `_full` books are
   excluded from this list (they're fetched by-label on the Portfolios tracking pages). `include_v1=true`
-  restores the retired v1 twins; `production=true` returns just the two is_production finalists. NB: v2
+  restores the retired v1 twins; `production=true` returns the `is_production` label(s) — exactly ONE
+  since 2026-08-02, the traded extension's research (`_full`) label; "production" = the strategy we trade
+  (`[10-TRKR]` D3, 2026-12-08), and that label's numbers are SIMULATED, never the account's record. NB: v2
   labels carry the version tag AFTER the variant (`..._sweep_hard_v2_...`); the alpha registry's
   `parse_label` lifts the single-digit `v\d` token (like `rc{aum}`) so variant/experiment/is_hard/ab_twin
   parse correctly — if v2 rows ever show variant='bare' with a `*_hard_v2` experiment, that parser
@@ -384,3 +386,15 @@ First item of the Portfolio group; also a tab beside Holdings/Exposures (`Monito
   read the research component labels (`portfolio.risk_diagnostics`).
 - Known local-only noise: `run-requests` 500s under the Windows pg8000 dev driver
   (`:r IS NULL OR rebalance_id = :r`); production (psycopg2) is unaffected.
+
+## Words for the two records ([10-TRKR] D1/D3, 2026-12-08)
+
+- **Simulated** = the research book (`*_full` labels): one optimizer run from 2005, including its
+  2024+ out-of-sample years. Never call any part of it "live" — the modeled pages say
+  "out-of-sample (simulated)" and "simulated to YYYY-MM".
+- **Actual (paper)** = the IBKR paper account's own record from its first traded close (2026-08-07),
+  on the `/ibkr` page and the paper band of the landing card.
+- The two are shown side by side and labelled; they are never joined into one line.
+- Reconciliation wording (`/recon`, PaperTrack legend): a price break is a gap over 5%, the same
+  way, on two book days running (`[10-PXCAL]`, calibrated 2026-12-08). The old "thin-name marks,
+  expected noise" text described a threshold that no longer exists.

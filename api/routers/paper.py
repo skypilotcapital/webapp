@@ -134,12 +134,12 @@ def book(env: str, strategy: str | None = None):
         if b["tied_out"] is False:
             degr.append("book did NOT tie out to the broker")
         if b["unresolved_breaks"]:
-            # Composition, not just a count ([10-PXCAL]). A thin-name mark tail and an uncaptured
-            # fill are not the same event and must not read the same. On the current price
-            # threshold 14-29 names/day breach 1%, so this line is DEGRADED most days — which is
-            # exactly why the reader has to be able to see, without opening the log, whether the
-            # cash and position counts are zero. Zeros are shown deliberately: "0 cash" is the
-            # reassuring half and omitting it would leave the reader inferring silence.
+            # Composition, not just a count ([10-PXCAL]). A price break and an uncaptured fill are
+            # not the same event and must not read the same, so the reader has to be able to see,
+            # without opening the log, whether the cash and position counts are zero. Zeros are
+            # shown deliberately: "0 cash" is the reassuring half and omitting it would leave the
+            # reader inferring silence. (Since the 2026-12-08 calibration a price break is rare:
+            # a gap over 5%, the same way, on two book days running.)
             parts = ", ".join(
                 f"{b[f'unresolved_{k}']} {k}"
                 for k in ("price", "cash", "position", "fill", "nav", "other")
@@ -1450,9 +1450,10 @@ def contributors(env: str, strategy: str | None = None, period: str = "incep",
 def recon(env: str, strategy: str | None = None, days: int = Query(10, ge=1, le=60)):
     """Reconciliation breaks over the last `days` book dates — what broke, by kind, with the note.
 
-    A `price` break on a thin name is expected noise at the current threshold ([10-PXCAL]); a
-    `cash`, `position` or `fill` break is the one that means something. The composition is
-    returned per date so the page can show that shape instead of one red count.
+    A `price` break is our close against the broker's mark more than 5% apart, the same way, on
+    two book days running ([10-PXCAL], calibrated 2026-12-08); a one-day gap is the stock's
+    after-hours move and is stored as a resolved row. The composition is returned per date so the
+    page can show that shape instead of one red count.
     """
     _env(env)
     with get_db() as conn:
@@ -1494,9 +1495,10 @@ def recon(env: str, strategy: str | None = None, days: int = Query(10, ge=1, le=
                     "diff": _f(r["diff"]), "resolved": bool(r["resolved"]), "note": r["note"],
                     "rebalance_id": r["rebalance_id"]} for r in rows[:300]],
         "n_breaks": len(rows),
-        "note": "a price break is our close vs the broker's mark on a thin name — expected noise "
-                "at the current threshold ([10-PXCAL]); cash, position and fill breaks are the "
-                "ones that mean something. A break stays unresolved until a human explains it.",
+        "note": "a price break is our 16:00 close and the broker's mark more than 5% apart, the "
+                "same way, on two days running. A one-day gap is the stock's after-hours move "
+                "(the broker marks after hours) and is recorded, not a break. A break stays "
+                "unresolved until a human explains it.",
     }
 
 

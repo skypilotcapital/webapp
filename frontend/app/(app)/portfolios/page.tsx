@@ -106,7 +106,7 @@ function ResearchCard({ product, prodLabels }: { product: ProductDef; prodLabels
       {/* full-period headline (incl. OOS) — the honest all-in number */}
       <div className="text-[10px] font-bold tracking-wider mb-1" style={{ color: 'var(--tx-dim)' }}>
         {product.paperStrategy ? 'MODELED TRACK 2005–2026 (the same strategy, simulated)'
-                               : 'FULL TRACK 2005–2026 (incl. live)'}
+                               : 'FULL TRACK 2005–2026 (simulated, incl. out-of-sample)'}
       </div>
       <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 mb-3">
         <MiniStat label="Ann Return" value={pctSign(annTotal)} color={(annTotal ?? 0) >= 0 ? 'var(--pos)' : 'var(--neg)'} sub={isLS ? 'incl. cash' : 'total'} />
@@ -116,10 +116,12 @@ function ResearchCard({ product, prodLabels }: { product: ProductDef; prodLabels
         <MiniStat label="Max DD" value={pct(meta?.max_drawdown ?? null, 0)} color="var(--neg)" />
       </div>
 
-      {/* live-to-date secondary */}
+      {/* out-of-sample secondary. These years are SIMULATED ([10-TRKR] D1, 2026-12-08): the
+          research book continued past the selection window. It is not the account's record —
+          that is the paper band above — so it must not be called "live". */}
       <div className="flex items-center justify-between mb-1">
         <div className="text-[10px] font-bold tracking-wider" style={{ color: 'var(--tx-dim)' }}>
-          LIVE · 2024 → {lastDate ? realizedMonth(lastDate).slice(0, 7) : '…'} <span style={{ color: 'var(--amber)' }}>(out-of-sample)</span>
+          OUT-OF-SAMPLE · 2024 → {lastDate ? realizedMonth(lastDate).slice(0, 7) : '…'} <span style={{ color: 'var(--amber)' }}>(simulated)</span>
         </div>
         <div className="text-[12px] font-bold mono" style={{ color: (oosActive ?? 0) >= 0 ? 'var(--pos)' : 'var(--neg)' }}>
           {oosActive == null ? '…' : `${pctSign(oosActive, 1)} ${isLS ? 'excess vs cash' : 'net active'}`}
