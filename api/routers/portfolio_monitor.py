@@ -153,7 +153,7 @@ def _holdings(env: str, date: str | None, strategy: str | None) -> dict:
                 WHERE strategy = :s AND date = :d AND COALESCE(qty, 0) <> 0),
             t AS (
                 SELECT conid, isin, ticker, target_wt
-                FROM trading.target_positions
+                FROM trading.target_positions_keyed
                 WHERE rebalance_id = :rb AND mandate = 'composite')
             SELECT COALESCE(h.conid, t.conid)   AS conid,
                    COALESCE(h.isin, t.isin)     AS isin,

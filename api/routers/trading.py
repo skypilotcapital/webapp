@@ -211,7 +211,7 @@ def _mandate_weights(conn, reb) -> dict:
     if not reb:
         return out
     for r in conn.execute(text("""
-        SELECT mandate, isin, target_wt FROM trading.target_positions
+        SELECT mandate, isin, target_wt FROM trading.target_positions_keyed
         WHERE rebalance_id = :r AND mandate <> 'composite'"""),
             {"r": reb["rebalance_id"]}).mappings():
         out.setdefault(r["isin"], {})[r["mandate"]] = float(r["target_wt"] or 0)
@@ -298,7 +298,7 @@ def rebalance_plan(env: str, rebalance_id: int,
                    COALESCE(t.isin, ic.isin) AS isin,
                    s.name AS company, s.sector, s.industry
             FROM trading.trade_plans p
-            LEFT JOIN trading.target_positions t
+            LEFT JOIN trading.target_positions_keyed t
                    ON t.rebalance_id = p.rebalance_id AND t.conid = p.conid
                   AND t.mandate = 'composite'
             -- ⚠️ An EXIT has no target row ([10-TACT] gap 1), so `t.isin` is NULL for it and the
@@ -857,7 +857,7 @@ def rebalance_diff(env: str, rebalance_id: int):
         rows = conn.execute(text("""
             SELECT mandate, isin, MAX(target_wt) FILTER (WHERE rebalance_id = :a) AS w_now,
                    MAX(target_wt) FILTER (WHERE rebalance_id = :b) AS w_prev
-            FROM trading.target_positions
+            FROM trading.target_positions_keyed
             WHERE rebalance_id IN (:a, :b)
             GROUP BY mandate, isin"""),
             {"a": rebalance_id, "b": prev["rebalance_id"]}).mappings().all()
@@ -881,7 +881,7 @@ def rebalance_diff(env: str, rebalance_id: int):
             SELECT COALESCE(s.sector, 'Unknown') AS sector,
                    COALESCE(SUM(t.target_wt) FILTER (WHERE t.rebalance_id = :a), 0) AS w_now,
                    COALESCE(SUM(t.target_wt) FILTER (WHERE t.rebalance_id = :b), 0) AS w_prev
-            FROM trading.target_positions t
+            FROM trading.target_positions_keyed t
             LEFT JOIN secmaster.securities s ON s.isin = t.isin
             WHERE t.rebalance_id IN (:a, :b) AND t.mandate = 'composite'
             GROUP BY 1"""), {"a": rebalance_id, "b": prev["rebalance_id"]}).mappings().all()
@@ -2027,7 +2027,7 @@ def tradability(env: str, rebalance_id: int, lookback: int = Query(5, ge=1, le=3
             SELECT t.isin, t.ticker, t.conid, t.target_wt::float AS weight,
                    t.target_qty::float AS qty, t.ref_price::float AS ref_price,
                    q.snap_ts, q.bid, q.ask, q.last
-            FROM trading.target_positions t
+            FROM trading.target_positions_keyed t
             LEFT JOIN ibkr.quote_snapshots q
                    ON q.conid = t.conid AND q.snap_ts = ANY(:ts)
             WHERE t.rebalance_id = :r AND t.mandate = 'composite'"""),
