@@ -287,6 +287,12 @@ portfolio_monitor_IA.md`. Two pages (owner: too much for tabs), `[env]` is a rou
   consecutive columns). The Borrow and vs-S&P-500 groups hide when every cell is empty for the rows shown
   (longs-only filter, sleeve filter); the CSV keeps every column. The three header rows sit in a sticky
   `<thead>`, so the cells set `position: static` (`.dtable th` is sticky on its own and would stack them).
+- **Two benchmark bases, each page says which** (`[10-BDRF]`, wording 2026-12-09): Exposures reads stored
+  rows measured against the month-end index MOVED WITH PRICES to the book date — the payload's
+  `benchmark_px_date` (= `min(bench_px_date)` on `trading.book_exposures`) is printed in the caption;
+  its Target column is against the month-end index. Holdings and Today still read per-name weights from
+  `optimizer.benchmark_weights` at the month-end and say "not moved with prices". Changing those numbers
+  is a separate, unapproved change.
 - Holdings rows = held ∪ target joined on `conid`; `target_positions` read with `mandate='composite'`
   for weights and `core`/`sleeve` only for a target-only name's mandate. Borrow = latest row with
   `available_date <= book date` (`DISTINCT ON (isin)`), never joined on `date`.

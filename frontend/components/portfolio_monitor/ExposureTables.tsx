@@ -74,10 +74,10 @@ export function ExposureTable({ title, rows, benchmarkLabel, valueLabel, showBan
         <thead>
           <tr>
             <th className="text-left">Factor</th>
-            <th className="text-right" title="The benchmark's own exposure, at the month-end">
+            <th className="text-right" title="The benchmark's own exposure: month-end weights moved with prices to the book date">
               Benchmark<span className="block font-normal text-[10px] text-[var(--tx-dim)]">{benchmarkLabel}</span>
             </th>
-            <th className="text-right" title="The frozen live target, on today's risk-model data">Target</th>
+            <th className="text-right" title="The frozen live target, on today's risk-model data, against the month-end index it was built against">Target</th>
             <th className="text-right">Today</th>
             <th className="text-right" title="Today − Target">Change</th>
             {showBand && <th className="text-right" title="The limit the book was built inside, from its LOCKED config">Band</th>}

@@ -31,9 +31,14 @@ FOUR RULES, each decided with the owner (2026-10-12):
 4. **EVERY SOURCE CARRIES ITS OWN AS-OF**, and the book's date is compared against the latest book
    that should exist by now (`expected_date`): the book for day D is built at 02:00 UTC on D+1.
 
-⚠️ The benchmark is the MONTH-END index (`optimizer.benchmark_weights`), not moved with prices since
-— mid-month the true index weight differs (up to 0.21pp on a sector at 2026-10-09). `benchmark_asof`
-travels with every payload so the page can say so.
+⚠️ TWO BENCHMARK BASES, AND EACH PAGE MUST SAY WHICH IT SHOWS ([10-BDRF], 2026-12-08).
+- `exposures`: the stored rows (`trading.book_exposures`, `book_exposure_refs`) measure the held book
+  against the month-end index MOVED WITH PRICES to the book date; `benchmark_px_date` is the close it
+  was moved to (`bench_px_date` on the stored row). The frozen TARGET is measured against the
+  month-end index it was built against.
+- `holdings` and `today`: per-name index weights are still read from `optimizer.benchmark_weights`
+  at the MONTH-END, not moved with prices since.
+`benchmark_asof` (the month-end) travels with every payload so the page can say so.
 """
 
 import csv
@@ -306,7 +311,9 @@ def _holdings(env: str, date: str | None, strategy: str | None) -> dict:
                          "rebalance's trades come from the optimizer, the dust filter and the "
                          "borrow check.",
             "benchmark": "S&P 500 month-end cap weight, core names only; not moved with prices "
-                         "since the month-end.",
+                         "since the month-end. The Exposures page measures against the index "
+                         "moved with prices to the book date, so the two pages can differ "
+                         "slightly.",
             "pnl_since_rebalance": "Sum of daily P&L from the close of the last rebalance's trade "
                                    "day; names exited since are not in this table.",
         },
@@ -381,6 +388,11 @@ def exposures(env: str, date: str | None = None, strategy: str | None = None):
         bench_asof = conn.execute(text("""
             SELECT max(date) FROM optimizer.benchmark_weights
             WHERE universe = 'sp500' AND date <= :d"""), {"d": d}).scalar()
+        # The close the stored rows' benchmark was moved to ([10-BDRF]). The EARLIEST across the
+        # rows that have a benchmark, so a row left behind by late prices is what the page states.
+        bench_px = conn.execute(text("""
+            SELECT min(bench_px_date) FROM trading.book_exposures
+            WHERE strategy = :s AND date = :d"""), {"s": strat, "d": d}).scalar()
         account = conn.execute(text(
             "SELECT account_id FROM trading.book_daily WHERE strategy = :s AND date = :d"),
             {"s": strat, "d": d}).scalar()
@@ -446,6 +458,7 @@ def exposures(env: str, date: str | None = None, strategy: str | None = None):
         "b_asof": base.get("b_asof"),
         "b_age_days": base.get("b_age_days"),
         "benchmark_asof": bench_asof.isoformat() if bench_asof else None,
+        "benchmark_px_date": bench_px.isoformat() if bench_px else None,
         "target": gov,
         "fund": base.get("fund"),
         "fund_note": base.get("fund_note"),
@@ -454,12 +467,15 @@ def exposures(env: str, date: str | None = None, strategy: str | None = None):
         "notices": _notices(d, expected) + list(base.get("degradations") or []),
         "notes": {**(base.get("notes") or {}),
                   "target": "The frozen target of the governing rebalance — the live book we "
-                            "traded — measured on the same risk-model data and benchmark as "
-                            "today's book, so Change is purely what the book did since the trade.",
+                            "traded — measured on the same risk-model data as today's book, "
+                            "against the month-end index it was built against. Today is measured "
+                            "against the index as it stands on the book date, so Change is what "
+                            "the bet did since the trade: the book's own move less the index's.",
                   "benchmark": "The benchmark's own exposure: the S&P 500 for the core, the "
                                "Russell 2500 band for the sleeve's legs, none for the sleeve's "
-                               "net (it is measured against cash). Month-end weights, not moved "
-                               "with prices since."},
+                               "net (it is measured against cash). Month-end weights moved with "
+                               "prices to the book date; a change of index membership or share "
+                               "count inside the month is not seen until the next month-end."},
     }
 
 

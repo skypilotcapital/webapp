@@ -141,7 +141,11 @@ export interface MonitorExposures {
   expected_date: string;
   b_asof: string | null;
   b_age_days: number | null;
+  /** The month-end the index weights were written for. */
   benchmark_asof: string | null;
+  /** The close those weights were moved to with prices — the basis of Benchmark and Today ([10-BDRF]).
+   *  Absent on an API older than 2026-12-09. */
+  benchmark_px_date?: string | null;
   target: MonitorTarget | null;
   fund: BookRisk | null;
   fund_note: string | null;

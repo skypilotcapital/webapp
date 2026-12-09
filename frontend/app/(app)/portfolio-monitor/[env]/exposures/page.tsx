@@ -48,7 +48,11 @@ export default function ExposuresPage({ params }: { params: Promise<{ env: strin
             { label: 'Account', value: data.account_id ?? '—' },
             { label: 'Book', value: dayLabel(data.date) },
             { label: 'Risk-model data', value: `${data.b_asof ?? '—'} (${data.b_age_days ?? '—'}d old)` },
-            { label: 'Benchmark weights', value: `${data.benchmark_asof ?? '—'} (month-end)` },
+            {
+              label: 'Benchmark weights',
+              value: `${data.benchmark_asof ?? '—'} month-end, moved with prices`
+                + (data.benchmark_px_date ? ` to ${data.benchmark_px_date}` : ''),
+            },
           ]}
           target={data.target}
           notices={data.notices}

@@ -123,7 +123,7 @@ const COLS: Col[] = [
     render: (r) => usdSigned(r.drift_usd), value: (r) => num(r.drift_usd), total: (t) => usdSigned(t.driftUsd) },
 
   { key: 'bench_weight', label: 'Benchmark', group: 'index', right: true,
-    title: 'S&P 500 month-end cap weight — core names only (the sleeve is measured against cash)',
+    title: 'S&P 500 month-end cap weight, not moved with prices since — core names only (the sleeve is measured against cash)',
     render: (r) => pct(r.bench_weight), value: (r) => num(r.bench_weight) },
   { key: 'active_weight', label: 'Active', group: 'index', right: true,
     title: 'The core’s weight in the name minus its benchmark weight — core names only',
@@ -261,7 +261,7 @@ export default function HoldingsPage({ params }: { params: Promise<{ env: string
             { label: 'Account', value: data.account_id ?? '—' },
             { label: 'Book', value: dayLabel(data.date) },
             { label: 'NAV', value: usd(data.nav) },
-            { label: 'Benchmark weights', value: `${data.benchmark_asof ?? '—'} (month-end)` },
+            { label: 'Benchmark weights', value: `${data.benchmark_asof ?? '—'} (month-end, not moved with prices)` },
             { label: 'P&L since', value: `close of ${data.since_rebalance_start}` },
           ]}
           target={data.target}
