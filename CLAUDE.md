@@ -390,6 +390,12 @@ First item of the Portfolio group; also a tab beside Holdings/Exposures (`Monito
   the stored rows hold exposures, not variance.
 - NOT changed: the per-sleeve gross-exposure chain (`/gross-exposure`) and the diff's risk chain still
   read the research component labels (`portfolio.risk_diagnostics`).
+- **Frozen target rows are read through `trading.target_positions_keyed`, never the bare table, whenever
+  the row is joined to data by `isin`** (`[02-LINK]` Stage 3, 2026-12-10; webapp `5c3f25d`). The frozen
+  table is immutable and keeps the key a book was frozen with; the view returns the same rows with `isin`
+  translated through applied `secmaster.lineage_links` rows (`isin_frozen` = the stored value). Five
+  queries in `api/routers/trading.py` and one in `portfolio_monitor.py` use it (Everpure in rebalances
+  34 / 36). A new query that joins on the bare table would show such a name with no sector, price or name.
 - Known local-only noise: `run-requests` 500s under the Windows pg8000 dev driver
   (`:r IS NULL OR rebalance_id = :r`); production (psycopg2) is unaffected.
 
